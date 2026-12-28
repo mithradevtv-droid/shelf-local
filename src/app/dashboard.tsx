@@ -2,9 +2,11 @@
 
 import StoreSwitcher from "./store-switcher";
 import { useEffect, useState, type ReactNode } from "react";
-import { ChannelsPage, HistoryPage, Overview, ProductsPage, ProfilePage, type Profile, ReturnsPage, SalesPage, StockPage } from "./views";
+import { ChannelsPage, HistoryPage, Overview, ProductsPage, ProfilePage, type Profile, ReturnsPage, SalesPage, StockPage, SearchPage, ActivityPanel } from "./views";
 
-type View = "profile" | "overview" | "history" | "sales" | "products" | "stock" | "returns" | "channels";
+import { BackupPage } from "./backup-page";
+
+type View = "backup" | "search" | "activity" | "profile" | "overview" | "history" | "sales" | "products" | "stock" | "returns" | "channels";
 
 type IconName =
   | "grid"
@@ -143,18 +145,24 @@ function ThemeSelect() {
 
 const NAV: { view: View; label: string; icon: IconName }[] = [
   { view: "overview", label: "Overview", icon: "grid" },
-  { view: "history", label: "Search", icon: "search" },
+  { view: "search", label: "Search", icon: "search" },
   { view: "sales", label: "Sales", icon: "tag" },
   { view: "products", label: "Products", icon: "box" },
   { view: "stock", label: "Stock", icon: "layers" },
   { view: "returns", label: "Returns", icon: "refresh" },
   { view: "channels", label: "Channels", icon: "store" },
+  { view: "history", label: "Reports", icon: "chart" },
+  { view: "activity", label: "History", icon: "clock" },
+  { view: "backup", label: "Backup", icon: "box" },
 ];
 
 const META: Record<View, { title: string; description: string }> = {
   profile: { title: "Profile", description: "Your basic details." },
   overview: { title: "Welcome back, Sreevel", description: "This month at a glance." },
-  history: { title: "Product history", description: "Search a SKU or name to see its full history." },
+  history: { title: "Reports", description: "Stock, sales, returns and net sales by date." },
+  search: { title: "Search", description: "Find anything." },
+  backup: { title: "Backup", description: "Save and restore your data." },
+  activity: { title: "History", description: "Everything you did, with date and time." },
   sales: { title: "Sales", description: "Scan an order and the stock drops." },
   products: { title: "Products", description: "Add the products you sell." },
   stock: { title: "Stock", description: "Update stock as new stock arrives." },
@@ -224,6 +232,9 @@ export default function Dashboard() {
         {view === "profile" && <ProfilePage profile={profile} onSaved={setProfile} />}
         {view === "overview" && <Overview />}
         {view === "history" && <HistoryPage />}
+        {view === "search" && <SearchPage />}
+        {view === "activity" && <ActivityPanel area="all" />}
+        {view === "backup" && <BackupPage />}
         {view === "sales" && <SalesPage />}
         {view === "products" && <ProductsPage onGoStock={() => setView("stock")} />}
         {view === "stock" && <StockPage onGoProducts={() => setView("products")} />}

@@ -1,7 +1,7 @@
 import { monthStart } from "@/db/month";
 import { currentStore } from "@/db/store";
 import { OWNER } from "@/db/owner";
-import { and, desc, eq, gte, or } from "drizzle-orm";
+import { and, desc, eq, gte, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { fail, isDuplicate, onHandSql, text, whole } from "@/db/stock";
 import { channels, products, sales } from "@/db/schema";
@@ -27,6 +27,7 @@ export async function GET(request: Request) {
         channel: channels.name,
         quantity: sales.quantity,
         createdAt: sales.createdAt,
+        returned: sql<number>`coalesce((select sum(r.quantity) from product_returns r where r.store_id = "sales"."store_id" and r.order_id = "sales"."order_id" and r.product_id = "sales"."product_id" and r.kind <> 'exchange'), 0)::int`,
       })
       .from(sales)
       .innerJoin(products, eq(sales.productId, products.id))
@@ -34,7 +35,10 @@ export async function GET(request: Request) {
     const rows = code
       ? await query.where(and(eq(sales.ownerId, ownerId), eq(sales.storeId, storeId), or(eq(sales.orderId, code), eq(sales.awb, code))))
       : await query.where(and(eq(sales.ownerId, ownerId), eq(sales.storeId, storeId), gte(sales.createdAt, monthStart))).orderBy(desc(sales.createdAt)).limit(100);
-    return Response.json({ sales: rows.map((row) => ({ ...row, createdAt: row.createdAt.toISOString() })) });
+    const [totals] = (await db.execute(sql`select
+      coalesce((select sum(quantity) from sales where store_id = ${storeId} and created_at >= ${monthStart}), 0)::int as sold,
+      coalesce((select sum(quantity) from product_returns where kind <> 'exchange' and store_id = ${storeId} and created_at >= ${monthStart}), 0)::int as returned`)).rows;
+    return Response.json({ sales: rows.map((row) => ({ ...row, createdAt: row.createdAt.toISOString() })), totals });
   } catch (error) {
     console.error(error);
     return fail("Could not load sales.", 500);

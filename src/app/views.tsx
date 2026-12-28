@@ -3,9 +3,9 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode, type Ref, type SelectHTMLAttributes } from "react";
 
 type Product = { id: number; name: string; variant: string; sku: string; onHand: number };
-type Channel = { id: number; name: string; logo: string; sold: number; returned: number };
+type Channel = { id: number; name: string; logo: string; sold: number; returned: number; net: number };
 type Row = { label: string; units: number; n: number };
-type Sale = { id: number; orderId: string; awb: string; productId: number; channelId: number; product: string; variant: string; channel: string; quantity: number; createdAt: string };
+type Sale = { id: number; orderId: string; awb: string; productId: number; channelId: number; product: string; variant: string; channel: string; quantity: number; returned: number; createdAt: string };
 type Return = { id: number; rmpNumber: string; orderId: string; product: string; variant: string; channel: string; quantity: number; kind: string; createdAt: string };
 
 const LOW = 5;
@@ -52,11 +52,13 @@ function useChannelTag() {
 }
 
 // A dropdown you can type in to search.
-function SearchSelect({ children, required, ref, onKeyDown, ...props }: SelectHTMLAttributes<HTMLSelectElement> & { ref?: Ref<HTMLSelectElement> }) {
+export function SearchSelect({ children, required, ref, onKeyDown, ...props }: SelectHTMLAttributes<HTMLSelectElement> & { ref?: Ref<HTMLSelectElement> }) {
   const select = useRef<HTMLSelectElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const [active, setActive] = useState(0);
+  const [moved, setMoved] = useState(false);
   const [shownText, setShownText] = useState("");
   const [options, setOptions] = useState<{ value: string; label: string }[]>([]);
 
@@ -77,7 +79,10 @@ function SearchSelect({ children, required, ref, onKeyDown, ...props }: SelectHT
   });
 
   const show = () => {
-    setOptions(Array.from(select.current?.options ?? []).filter((o) => o.value && !o.disabled).map((o) => ({ value: o.value, label: o.text })));
+    const list = Array.from(select.current?.options ?? []).filter((o) => o.value && !o.disabled).map((o) => ({ value: o.value, label: o.text }));
+    setOptions(list);
+    setActive(Math.max(list.findIndex((o) => o.value === select.current?.value), 0));
+    setMoved(false);
     setOpen(true);
   };
   const close = () => { setOpen(false); setQuery(""); };
@@ -92,11 +97,19 @@ function SearchSelect({ children, required, ref, onKeyDown, ...props }: SelectHT
 
   function keys(e: KeyboardEvent<HTMLInputElement>) {
     if (e.key === "Escape") return close();
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      if (!open) return show();
+      const step = e.key === "ArrowDown" ? 1 : -1;
+      if (matches.length) setActive((i) => (i + step + matches.length) % matches.length);
+      setMoved(true);
+      return;
+    }
     if (e.key === "Enter") {
-      // Typed something: Enter takes the first match.
-      if (open && query) {
+      // Typed or moved with the arrows: Enter takes the highlighted match.
+      if (open && (query || moved)) {
         e.preventDefault();
-        if (matches[0]) choose(matches[0].value);
+        if (matches[active]) choose(matches[active].value);
         return;
       }
       close();
@@ -109,12 +122,12 @@ function SearchSelect({ children, required, ref, onKeyDown, ...props }: SelectHT
       <input ref={input} value={open ? query : shownText} placeholder={open && shownText ? shownText : "Type to search"}
         required={required && !shownText} disabled={props.disabled} aria-label={props["aria-label"]} autoComplete="off"
         onFocus={show} onClick={show} onBlur={close}
-        onChange={(e) => { setQuery(e.target.value); setOpen(true); }} onKeyDown={keys} />
+        onChange={(e) => { setQuery(e.target.value); setActive(0); setOpen(true); }} onKeyDown={keys} />
       <select {...props} ref={attach} tabIndex={-1} aria-hidden="true" className="search-select-real">{children}</select>
       {open && (
         <div className="search-select-list">
-          {matches.map((o) => (
-            <button type="button" key={o.value} onMouseDown={(e) => e.preventDefault()} onClick={() => choose(o.value)}>{o.label}</button>
+          {matches.map((o, i) => (
+            <button type="button" key={o.value} className={i === active ? "is-active" : ""} ref={i === active ? (el) => el?.scrollIntoView({ block: "nearest" }) : undefined} onMouseDown={(e) => e.preventDefault()} onClick={() => choose(o.value)}>{o.label}</button>
           ))}
           {!matches.length && <span>No match</span>}
         </div>
@@ -150,12 +163,12 @@ function Panel({ title, note, children }: { title: string; note: string; childre
 
 const Error = ({ text }: { text: string }) => (text ? <div className="form-error" role="alert">{text}</div> : null);
 
-type Summary = { soldUnits: number; orders: number; returnedUnits: number; lowStock: number; salesByChannel: Row[]; salesByProduct: Row[]; returnsByChannel: Row[]; returnsByProduct: Row[] };
+type Summary = { netUnits: number; netByChannel: Row[]; netByProduct: Row[]; soldUnits: number; orders: number; returnedUnits: number; lowStock: number; salesByChannel: Row[]; salesByProduct: Row[]; returnsByChannel: Row[]; returnsByProduct: Row[] };
 
 export function Overview() {
   const tag = useChannelTag();
   const { data, error } = useLoad<Summary>("/api/overview");
-  const cards: [string, number | string][] = data ? [["Units sold (this month)", data.soldUnits], ["Orders (this month)", data.orders], ["Units returned (this month)", data.returnedUnits], ["Low or out of stock", data.lowStock]] : [];
+  const cards: [string, number | string][] = data ? [["Units sold (this month)", data.soldUnits], ["Net sales (this month)", data.netUnits], ["Orders (this month)", data.orders], ["Units returned (this month)", data.returnedUnits], ["Low or out of stock", data.lowStock]] : [];
   return (
     <>
       <Error text={error} />
@@ -172,6 +185,8 @@ export function Overview() {
           <div className="returns-summary">
             <Ranking title="Sold by channel" rows={data.salesByChannel} render={tag} />
             <Ranking title="Top selling products" rows={data.salesByProduct} />
+            <Ranking title="Net sales by channel" rows={data.netByChannel} render={tag} />
+            <Ranking title="Net sales by product" rows={data.netByProduct} />
             <Ranking title="Returns by channel" rows={data.returnsByChannel} render={tag} />
             <Ranking title="Most returned products" rows={data.returnsByProduct} />
           </div>
@@ -187,11 +202,13 @@ export function SalesPage() {
   const tag = useChannelTag();
   const products = useLoad<{ products: Product[] }>("/api/products");
   const channels = useLoad<{ channels: Channel[] }>("/api/channels");
-  const sales = useLoad<{ sales: Sale[] }>("/api/sales");
+  const sales = useLoad<{ sales: Sale[]; totals: { sold: number; returned: number } }>("/api/sales");
   const [channelId, setChannelId] = useState("");
   const [awb, setAwb] = useState("");
   const [orderId, setOrderId] = useState("");
   const [pick, setPick] = useState("");
+  // True when the dropdown was changed for this order but not yet added as a line.
+  const [pending, setPending] = useState(false);
   const [sku, setSku] = useState("");
   const [lines, setLines] = useState<Line[]>([]);
   const [error, setError] = useState("");
@@ -208,6 +225,7 @@ export function SalesPage() {
     try {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setChannelId(localStorage.getItem("sreevel-channel") ?? "");
+      setPick(localStorage.getItem("sreevel-product") ?? "");
     } catch {}
   }, []);
 
@@ -218,6 +236,13 @@ export function SalesPage() {
   }
 
   const list = products.data?.products ?? [];
+  // The chosen product stays for the next orders until it is changed or cleared.
+  const sticky = list.some((p) => String(p.id) === pick) ? pick : "";
+  function choosePick(id: string) {
+    setPick(id);
+    setPending(Boolean(id));
+    try { localStorage.setItem("sreevel-product", id); } catch {}
+  }
   const withLine = (current: Line[], productId: number) =>
     current.some((l) => l.productId === productId)
       ? current.map((l) => (l.productId === productId ? { ...l, quantity: l.quantity + 1 } : l))
@@ -226,7 +251,7 @@ export function SalesPage() {
   // Adding the same product again increases its quantity.
   function addLine(productId: number) {
     setLines((current) => withLine(current, productId));
-    setPick("");
+    setPending(false);
     setSku("");
     setError("");
     saveRef.current?.focus();
@@ -234,7 +259,7 @@ export function SalesPage() {
 
   async function save() {
     if (busy) return;
-    const items = pick ? withLine(lines, Number(pick)) : lines;
+    const items = sticky && (pending || !lines.length) ? withLine(lines, Number(sticky)) : lines;
     setMessage("");
     if (!channelId) return setError("Choose the channel at the top first.");
     if (!orderId.trim()) { setError("Scan the order ID."); return orderRef.current?.focus(); }
@@ -247,7 +272,7 @@ export function SalesPage() {
     setMessage(`Order ${orderId} saved: ${items.reduce((sum, l) => sum + l.quantity, 0)} unit(s).`);
     setAwb("");
     setOrderId("");
-    setPick("");
+    setPending(false);
     setSku("");
     setLines([]);
     void products.reload();
@@ -265,6 +290,14 @@ export function SalesPage() {
 
   return (
     <>
+      {sales.data && (
+        <div className="metrics-grid">
+          {([["Sold (this month)", sales.data.totals.sold], ["Returned, not exchange", sales.data.totals.returned], ["Net sales (this month)", sales.data.totals.sold - sales.data.totals.returned]] as [string, number][]).map(([title, value]) => (
+            <article className="metric-card" key={title}><div className="metric-card-top"><span className="metric-label">{title}</span></div><div className="metric-value">{value}</div></article>
+          ))}
+        </div>
+      )}
+
       <Panel title="1. Channel" note="Pick once. It stays for every order until you change it.">
         <div className="toolbar">
           {channels.data?.channels.map((c) => (
@@ -279,11 +312,11 @@ export function SalesPage() {
             <label className="fld"><span>AWB number</span><input ref={awbRef} autoFocus maxLength={80} value={awb} onChange={(e) => setAwb(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); orderRef.current?.focus(); } }} /></label>
             <label className="fld"><span>Order ID</span><input ref={orderRef} maxLength={80} value={orderId} onChange={(e) => setOrderId(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); pickRef.current?.focus(); } }} /></label>
             <label className="fld"><span>Product (Enter to skip)</span>
-              <SearchSelect ref={pickRef} value={pick} onChange={(e) => setPick(e.target.value)}
+              <SearchSelect ref={pickRef} value={sticky} onChange={(e) => choosePick(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key !== "Enter") return;
                   e.preventDefault();
-                  if (pick) addLine(Number(pick));
+                  if (sticky) addLine(Number(sticky));
                   else skuRef.current?.focus();
                 }}>
                 <option value="">Choose product…</option>
@@ -332,7 +365,8 @@ export function SalesPage() {
                 if (e.key === "+") pickRef.current?.focus();
                 else { setSku(e.key); skuRef.current?.focus(); }
               }}>Save order (Enter)</button>
-            <button type="button" className="button button-secondary" onClick={() => (pick ? addLine(Number(pick)) : pickRef.current?.focus())}>+ Add product</button>
+            <button type="button" className="button button-secondary" onClick={() => (sticky ? addLine(Number(sticky)) : pickRef.current?.focus())}>+ Add product</button>
+            {sticky && <button type="button" className="button button-secondary" onClick={() => choosePick("")}>Clear selected product</button>}
           </div>
         </form>
         <Error text={error || products.error || channels.error || sales.error} />
@@ -342,11 +376,11 @@ export function SalesPage() {
       <Panel title="Recent orders" note="Orders from this month. Undo puts the stock back.">
         <div className="table-scroll">
           <table className="listing-table">
-            <thead><tr><th>Order ID</th><th>AWB</th><th>Product</th><th>Channel</th><th>Qty</th><th>Time</th><th /></tr></thead>
+            <thead><tr><th>Order ID</th><th>AWB</th><th>Product</th><th>Channel</th><th>Qty</th><th>Returned</th><th>Net</th><th>Time</th><th /></tr></thead>
             <tbody>
               {sales.data?.sales.map((row) => (
                 <tr key={row.id}>
-                  <td>{row.orderId}</td><td>{row.awb || "–"}</td><td>{full(row.product, row.variant)}</td><td>{tag(row.channel)}</td><td>{row.quantity}</td><td>{when(row.createdAt)}</td>
+                  <td>{row.orderId}</td><td>{row.awb || "–"}</td><td>{full(row.product, row.variant)}</td><td>{tag(row.channel)}</td><td>{row.quantity}</td><td>{row.returned}</td><td>{row.quantity - row.returned}</td><td>{when(row.createdAt)}</td>
                   <td><button className="button button-secondary" type="button" onClick={() => void undo(row)}>Undo</button></td>
                 </tr>
               ))}
@@ -543,6 +577,7 @@ export function StockPage({ onGoProducts }: { onGoProducts: () => void }) {
           </div>
         ) : <div className="empty-state"><strong>Nothing here</strong><p>No products match this filter.</p></div>}
       </Panel>
+      <ActivityPanel area="stock" key={list.reduce((sum, p) => sum + p.onHand, 0)} />
     </>
   );
 }
@@ -788,11 +823,11 @@ export function ChannelsPage() {
       <Error text={error || channels.error} />
       <div className="table-scroll">
         <table className="listing-table">
-          <thead><tr><th>Channel</th><th>Sold this month</th><th>Returned this month</th><th>Return rate</th><th /></tr></thead>
+          <thead><tr><th>Channel</th><th>Sold this month</th><th>Returned this month</th><th>Net sales</th><th>Return rate</th><th /></tr></thead>
           <tbody>
             {channels.data?.channels.map((c) => (
               <tr key={c.id}>
-                <td><ChannelLogo channel={c} /> <strong>{c.name}</strong></td><td>{c.sold}</td><td>{c.returned}</td><td>{c.sold ? `${Math.round((c.returned / c.sold) * 100)}%` : "–"}</td>
+                <td><ChannelLogo channel={c} /> <strong>{c.name}</strong></td><td>{c.sold}</td><td>{c.returned}</td><td>{c.net}</td><td>{c.sold ? `${Math.round((c.returned / c.sold) * 100)}%` : "–"}</td>
                 <td className="row-actions"><button type="button" className="button button-secondary" onClick={() => { setForm({ id: c.id, name: c.name, logo: c.logo }); nameRef.current?.focus(); }}>Edit</button><button type="button" className="button button-secondary" onClick={() => void remove(c)}>Delete</button></td>
               </tr>
             ))}
@@ -861,8 +896,8 @@ export function ProfilePage({ profile, onSaved }: { profile: Profile; onSaved: (
 
 type HistoryEvent = { type: "stock" | "sale" | "return"; at: string; product: string; sku: string; quantity: number; orderId: string; awb: string; channel: string; note: string; kind: string; balance: number | null };
 type History = {
-  products: { id: number; product: string; sku: string; opening: number; added: number; sold: number; other: number; returned: number; closing: number }[];
-  channels: { name: string; sold: number; returned: number }[];
+  products: { id: number; product: string; sku: string; opening: number; added: number; sold: number; other: number; returned: number; net: number; closing: number }[];
+  channels: { name: string; sold: number; returned: number; net: number }[];
   events: HistoryEvent[];
 };
 const eventName = (e: HistoryEvent) =>
@@ -878,7 +913,7 @@ export function HistoryPage() {
   const [to, setTo] = useState(today);
   const { data, error } = useLoad<History>("/api/history?productId=" + productId + "&from=" + from + "&to=" + (single ? from : to));
   return (
-    <Panel title="Stock history" note="Choose one date or a period, for all products or one.">
+    <Panel title="Stock report" note="Choose one date or a period, for all products or one.">
       <div className="toolbar">
         <button type="button" className={"chip " + (single ? "chip-active" : "")} onClick={() => setSingle(true)}>Single date</button>
         <button type="button" className={"chip " + (single ? "" : "chip-active")} onClick={() => setSingle(false)}>Period</button>
@@ -900,10 +935,10 @@ export function HistoryPage() {
           <h3>Stock summary</h3>
           <div className="table-scroll">
             <table className="listing-table">
-              <thead><tr><th>Product</th><th>SKU</th><th>Opening</th><th>Added</th><th>Sold</th><th>Sold in other stores</th><th>Returned</th><th>Closing</th></tr></thead>
+              <thead><tr><th>Product</th><th>SKU</th><th>Opening</th><th>Added</th><th>Sold</th><th>Sold in other stores</th><th>Returned</th><th>Net sales</th><th>Closing</th></tr></thead>
               <tbody>
                 {data.products.map((p) => (
-                  <tr key={p.id}><td>{p.product}</td><td>{p.sku || "–"}</td><td>{p.opening}</td><td>{p.added}</td><td>{p.sold}</td><td>{p.other}</td><td>{p.returned}</td><td><strong>{p.closing}</strong></td></tr>
+                  <tr key={p.id}><td>{p.product}</td><td>{p.sku || "–"}</td><td>{p.opening}</td><td>{p.added}</td><td>{p.sold}</td><td>{p.other}</td><td>{p.returned}</td><td>{p.net}</td><td><strong>{p.closing}</strong></td></tr>
                 ))}
               </tbody>
             </table>
@@ -911,9 +946,9 @@ export function HistoryPage() {
           <h3>By channel</h3>
           <div className="table-scroll">
             <table className="listing-table">
-              <thead><tr><th>Channel</th><th>Sold</th><th>Returned</th></tr></thead>
+              <thead><tr><th>Channel</th><th>Sold</th><th>Returned</th><th>Net sales</th></tr></thead>
               <tbody>
-                {data.channels.length ? data.channels.map((c) => <tr key={c.name}><td>{tag(c.name)}</td><td>{c.sold}</td><td>{c.returned}</td></tr>) : <tr><td colSpan={3}>No sales or returns.</td></tr>}
+                {data.channels.length ? data.channels.map((c) => <tr key={c.name}><td>{tag(c.name)}</td><td>{c.sold}</td><td>{c.returned}</td><td>{c.net}</td></tr>) : <tr><td colSpan={4}>No sales or returns.</td></tr>}
               </tbody>
             </table>
           </div>
@@ -933,6 +968,81 @@ export function HistoryPage() {
               </tbody>
             </table>
           </div>
+        </>
+      )}
+    </Panel>
+  );
+}
+
+type Activity = { id: number; area: string; action: string; details: string; store?: string; at: string };
+
+function Table({ title, heads, rows }: { title: string; heads: string[]; rows: (string | number)[][] }) {
+  return (
+    <>
+      <h3>{title} ({rows.length})</h3>
+      <div className="table-scroll">
+        <table className="listing-table">
+          <thead><tr>{heads.map((h) => <th key={h}>{h}</th>)}</tr></thead>
+          <tbody>
+            {rows.length ? rows.map((row, i) => <tr key={i}>{row.map((value, j) => <td key={j}>{value === "" ? "–" : value}</td>)}</tr>) : <tr><td colSpan={heads.length}>Nothing found.</td></tr>}
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
+}
+
+const exact = (value: string) => new Date(value).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "medium" });
+
+export function ActivityPanel({ area }: { area: "stock" | "all" }) {
+  const [q, setQ] = useState("");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const { data, error } = useLoad<{ activity: Activity[] }>(`/api/activity?area=${area}&q=${encodeURIComponent(q)}&from=${from}&to=${to}`);
+  return (
+    <Panel title={area === "stock" ? "Stock history" : "Everything you did"} note="Newest first, with date and time.">
+      <div className="returns-form">
+        <label className="fld"><span>Filter</span><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Product, order ID, deleted…" /></label>
+        <label className="fld"><span>From</span><input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
+        <label className="fld"><span>To</span><input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></label>
+      </div>
+      <Error text={error} />
+      {data && <Table title="Actions" heads={["Date and time", "What", "Action", "Details", "Store"]} rows={data.activity.map((a) => [exact(a.at), a.area, a.action, a.details, a.store ?? ""])} />}
+    </Panel>
+  );
+}
+
+type Found = { product: string; sku: string; store: string; channel: string; orderId: string; awb: string; kind: string; note: string; quantity: number; at: string };
+type Results = {
+  products: { product: string; sku: string; onHand: number; sold: number; returned: number; net: number }[];
+  sales: Found[];
+  returns: Found[];
+  stock: Found[];
+  activity: Activity[];
+};
+
+export function SearchPage() {
+  const [text, setText] = useState("");
+  const [q, setQ] = useState("");
+  // Wait for typing to stop before searching.
+  useEffect(() => {
+    const timer = setTimeout(() => setQ(text.trim()), 250);
+    return () => clearTimeout(timer);
+  }, [text]);
+  const { data, error } = useLoad<Results>("/api/search?q=" + encodeURIComponent(q));
+  return (
+    <Panel title="Search everything" note="Product name, SKU, order ID, AWB, channel, return type, note or store. All stores, all dates.">
+      <div className="returns-form">
+        <label className="fld"><span>Type or scan</span><input autoFocus maxLength={100} value={text} onChange={(e) => setText(e.target.value)} onFocus={(e) => e.target.select()} onKeyDown={(e) => { if (e.key === "Enter") { setQ(text.trim()); e.currentTarget.select(); } }} /></label>
+      </div>
+      <Error text={error} />
+      {q && data && (
+        <>
+          <Table title="Products" heads={["Product", "SKU", "In stock", "Sold", "Returned", "Net sales"]} rows={data.products.map((p) => [p.product, p.sku, p.onHand, p.sold, p.returned, p.net])} />
+          <Table title="Sales" heads={["Product", "SKU", "Order ID", "AWB", "Channel", "Qty", "Store", "Date and time"]} rows={data.sales.map((r) => [r.product, r.sku, r.orderId, r.awb, r.channel, r.quantity, r.store, exact(r.at)])} />
+          <Table title="Returns" heads={["Product", "SKU", "Order ID", "AWB", "Type", "Channel", "Qty", "Store", "Date and time"]} rows={data.returns.map((r) => [r.product, r.sku, r.orderId, r.awb, KIND[r.kind] ?? r.kind, r.channel, r.quantity, r.store, exact(r.at)])} />
+          <Table title="Stock entries" heads={["Product", "SKU", "Qty", "Note", "Date and time"]} rows={data.stock.map((r) => [r.product, r.sku, r.quantity, r.note, exact(r.at)])} />
+          <Table title="History (includes deleted)" heads={["Date and time", "What", "Action", "Details"]} rows={data.activity.map((a) => [exact(a.at), a.area, a.action, a.details])} />
         </>
       )}
     </Panel>

@@ -13,7 +13,8 @@ export const pool =
   globalForDb.__shelfPool ??
   new Pool({
     connectionString: databaseUrl,
-    max: 10,
+    max: 5,
+    ssl: /\.supabase\.(co|com)\b/.test(databaseUrl) ? { rejectUnauthorized: false } : undefined,
   });
 
 if (process.env.NODE_ENV !== "production") {

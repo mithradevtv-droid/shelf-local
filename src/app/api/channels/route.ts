@@ -19,6 +19,7 @@ export async function GET(request: Request) {
         // Table names are written in full so "id" means the channel's id.
         sold: sql<number>`coalesce((select sum(s.quantity) from sales s where s.channel_id = "channels"."id" and s.created_at >= ${monthStart}), 0)::int`,
         returned: sql<number>`coalesce((select sum(r.quantity) from product_returns r where r.channel_id = "channels"."id" and r.created_at >= ${monthStart}), 0)::int`,
+        net: sql<number>`(coalesce((select sum(s.quantity) from sales s where s.channel_id = "channels"."id" and s.created_at >= ${monthStart}), 0) - coalesce((select sum(r.quantity) from product_returns r where r.channel_id = "channels"."id" and r.kind <> 'exchange' and r.created_at >= ${monthStart}), 0))::int`,
       })
       .from(channels)
       .where(and(eq(channels.ownerId, ownerId), eq(channels.storeId, (await currentStore(request, ownerId)).id)))

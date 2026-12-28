@@ -1,5 +1,6 @@
 import { OWNER } from "@/db/owner";
 import { movements } from "@/db/movements";
+import { reducesSale } from "@/db/net";
 import { currentStore } from "@/db/store";
 import { fail } from "@/db/stock";
 
@@ -26,9 +27,11 @@ export async function GET(request: Request) {
       const sold = all.filter((e) => e.type === "sale" && e.mine);
       const returned = all.filter((e) => e.type === "return");
       const other = sum(all.filter((e) => e.type === "sale" && !e.mine));
-      return line([p.name, p.variant, p.sku, sum(stock), sum(sold), other, sum(returned), sum(stock) - sum(sold) - other,
+      const minus = returned.filter((e) => reducesSale(e.kind));
+      return line([p.name, p.variant, p.sku, sum(stock), sum(sold), other, sum(returned), sum(sold) - sum(minus), sum(stock) - sum(sold) - other,
         ...names.map((n) => sum(sold.filter((e) => e.channel === n))),
-        ...names.map((n) => sum(returned.filter((e) => e.channel === n)))]);
+        ...names.map((n) => sum(returned.filter((e) => e.channel === n))),
+        ...names.map((n) => sum(sold.filter((e) => e.channel === n)) - sum(minus.filter((e) => e.channel === n)))]);
     });
     const product = new Map(items.map((p) => [p.id, p]));
     const rows = events.filter((e) => e.mine).map((e) => {
@@ -43,7 +46,7 @@ export async function GET(request: Request) {
     });
     const csv = [
       line(["SUMMARY", store.name]),
-      line(["Product", "Variant", "SKU", "Stock added", "Sold", "Sold in other stores", "Returned", "In stock", ...names.map((n) => "Sold - " + n), ...names.map((n) => "Returned - " + n)]),
+      line(["Product", "Variant", "SKU", "Stock added", "Sold", "Sold in other stores", "Returned", "Net sales", "In stock", ...names.map((n) => "Sold - " + n), ...names.map((n) => "Returned - " + n), ...names.map((n) => "Net sales - " + n)]),
       ...summary,
       "",
       line(["ALL MOVEMENTS"]),

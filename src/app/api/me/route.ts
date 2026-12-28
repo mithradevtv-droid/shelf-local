@@ -1,5 +1,6 @@
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
+import { monthlyBackup } from "@/db/backup";
 import { OWNER } from "@/db/owner";
 import { profiles, stores } from "@/db/schema";
 import { fail, text } from "@/db/stock";
@@ -11,6 +12,8 @@ export async function GET(request: Request) {
   try {
     const [row] = await db.select().from(profiles).where(eq(profiles.ownerId, OWNER));
     const store = await currentStore(request, OWNER);
+    // A failed backup must not stop the app from opening.
+    await monthlyBackup().catch(console.error);
     return Response.json({ profile: { name: row?.name ?? "", phone: row?.phone ?? "", storeName: store.name } });
   } catch (error) {
     console.error(error);

@@ -1,5 +1,6 @@
 import { OWNER } from "@/db/owner";
 import { movements } from "@/db/movements";
+import { reducesSale } from "@/db/net";
 import { currentStore } from "@/db/store";
 import { fail } from "@/db/stock";
 
@@ -17,8 +18,8 @@ export async function GET(request: Request) {
     const productId = Number(query.get("productId")) || 0;
     const storeId = (await currentStore(request, ownerId)).id;
     const { items, events } = await movements(ownerId, storeId);
-    const rows = new Map(items.filter((p) => !productId || p.id === productId).map((p) => [p.id, { id: p.id, product: p.variant ? p.name + " · " + p.variant : p.name, sku: p.sku, opening: 0, added: 0, sold: 0, other: 0, returned: 0, closing: 0 }]));
-    const byChannel = new Map<string, { name: string; sold: number; returned: number }>();
+    const rows = new Map(items.filter((p) => !productId || p.id === productId).map((p) => [p.id, { id: p.id, product: p.variant ? p.name + " · " + p.variant : p.name, sku: p.sku, opening: 0, added: 0, sold: 0, other: 0, returned: 0, net: 0, closing: 0 }]));
+    const byChannel = new Map<string, { name: string; sold: number; returned: number; net: number }>();
     const list = [];
     for (const e of events) {
       const row = rows.get(e.productId);
@@ -29,9 +30,12 @@ export async function GET(request: Request) {
       if (e.type === "stock") row.added += e.quantity;
       else if (!e.mine) row.other += e.quantity;
       else {
-        const channel = byChannel.get(e.channel) ?? { name: e.channel, sold: 0, returned: 0 };
-        if (e.type === "sale") { row.sold += e.quantity; channel.sold += e.quantity; }
-        else { row.returned += e.quantity; channel.returned += e.quantity; }
+        const channel = byChannel.get(e.channel) ?? { name: e.channel, sold: 0, returned: 0, net: 0 };
+        if (e.type === "sale") { row.sold += e.quantity; channel.sold += e.quantity; row.net += e.quantity; channel.net += e.quantity; }
+        else {
+          row.returned += e.quantity; channel.returned += e.quantity;
+          if (reducesSale(e.kind)) { row.net -= e.quantity; channel.net -= e.quantity; }
+        }
         byChannel.set(e.channel, channel);
       }
       if (e.mine) list.push({ ...e, at: e.at.toISOString(), product: row.product, sku: row.sku, balance: e.type === "return" ? null : e.balance });
