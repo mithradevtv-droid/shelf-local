@@ -21,6 +21,7 @@ export async function GET(request: Request) {
         channel: channels.name,
         quantity: productReturns.quantity,
         kind: productReturns.kind,
+        remark: productReturns.remark,
         createdAt: productReturns.createdAt,
       })
       .from(productReturns)
@@ -44,10 +45,10 @@ export async function POST(request: Request) {
     const orderId = text(body?.orderId, 80);
     const rmpNumber = text(body?.awb, 80);
     const kind = text(body?.kind, 16);
-    const raw: { productId?: unknown; channelId?: unknown; quantity?: unknown }[] = Array.isArray(body?.items) ? body.items.slice(0, 50) : [];
-    const items = raw.map((item) => ({ productId: whole(item?.productId), channelId: whole(item?.channelId), quantity: whole(item?.quantity) }));
+    const raw: { productId?: unknown; channelId?: unknown; quantity?: unknown; remark?: unknown }[] = Array.isArray(body?.items) ? body.items.slice(0, 50) : [];
+    const items = raw.map((item) => ({ productId: whole(item?.productId), channelId: whole(item?.channelId), quantity: whole(item?.quantity), remark: text(item?.remark, 200) }));
     const valid = items.every((i) => Number.isInteger(i.productId) && Number.isInteger(i.channelId) && Number.isInteger(i.quantity) && i.quantity >= 1 && i.quantity <= 10000);
-    if (!orderId || !items.length || !valid || !["rto", "refund", "exchange", "cancelled"].includes(kind)) {
+    if (!orderId || !items.length || !valid || !["rto", "creturn", "refund", "exchange", "cancelled"].includes(kind)) {
       return fail("Check the products, quantities and return type.");
     }
 

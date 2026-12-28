@@ -25,7 +25,10 @@ export async function restoreBackup(id: number) {
     await tx.execute(sql`select set_config('app.restoring', 'on', true)`);
     for (const table of [...TABLES].reverse()) await tx.execute(sql.raw(`delete from ${table}`));
     for (const table of TABLES) {
-      await tx.execute(sql`insert into ${sql.raw(table)} select * from jsonb_populate_recordset(null::${sql.raw(table)}, (select data -> ${table}::text from backups where id = ${id}))`);
+      // Columns added after a backup was made get their empty value.
+      const defaults = table === "product_returns" ? '{"remark":""}' : "{}";
+      await tx.execute(sql`insert into ${sql.raw(table)} select * from jsonb_populate_recordset(null::${sql.raw(table)},
+        (select coalesce(jsonb_agg(${defaults}::jsonb || row), '[]'::jsonb) from backups, jsonb_array_elements(data -> ${table}::text) row where id = ${id}))`);
     }
     // History is only brought back into an empty database, so that it is never erased.
     await tx.execute(sql`insert into activity_log select * from jsonb_populate_recordset(null::activity_log, (select data -> 'activity_log' from backups where id = ${id}))

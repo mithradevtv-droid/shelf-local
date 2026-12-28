@@ -628,3 +628,6 @@ span.channel-logo { display: inline-grid; place-items: center; background: #4755
 .search-select-list button:hover { background: #f1f5f9; }
 .search-select-list span { display: block; padding: 10px 12px; color: #64748b; }
 .search-select-list button.is-active { background: #dbeafe; color: #0f172a; }
+
+/* "Bold text" in Profile > Display */
+html.bold-text * { font-weight: 700 !important; } 

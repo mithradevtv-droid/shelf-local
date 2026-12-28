@@ -6,10 +6,10 @@ type Product = { id: number; name: string; variant: string; sku: string; onHand:
 type Channel = { id: number; name: string; logo: string; sold: number; returned: number; net: number };
 type Row = { label: string; units: number; n: number };
 type Sale = { id: number; orderId: string; awb: string; productId: number; channelId: number; product: string; variant: string; channel: string; quantity: number; returned: number; createdAt: string };
-type Return = { id: number; rmpNumber: string; orderId: string; product: string; variant: string; channel: string; quantity: number; kind: string; createdAt: string };
+type Return = { id: number; rmpNumber: string; orderId: string; product: string; variant: string; channel: string; quantity: number; kind: string; remark: string; createdAt: string };
 
 const LOW = 5;
-const KIND: Record<string, string> = { rto: "RTO", refund: "Refund", exchange: "Exchange", cancelled: "Cancel", return: "Return" };
+const KIND: Record<string, string> = { rto: "RTO", creturn: "C Return", refund: "Refund", exchange: "Exchange", cancelled: "Cancel", return: "Return" };
 const full = (name: string, variant: string) => (variant ? `${name} · ${variant}` : name);
 const label = (p: { name: string; variant: string; sku: string }) => full(p.name, p.variant) + (p.sku ? ` [${p.sku}]` : "");
 const pickBySku = (list: Product[] | undefined, value: string) => list?.find((p) => p.sku && p.sku === value.trim().toUpperCase());
@@ -582,7 +582,7 @@ export function StockPage({ onGoProducts }: { onGoProducts: () => void }) {
   );
 }
 
-type Item = { productId: number; channelId: number; name: string; channel: string; sold: number; quantity: number; on: boolean };
+type Item = { productId: number; channelId: number; name: string; channel: string; sold: number; quantity: number; on: boolean; remark?: string };
 
 export function ReturnsPage() {
   const tag = useChannelTag();
@@ -592,7 +592,7 @@ export function ReturnsPage() {
   const [code, setCode] = useState("");
   const [order, setOrder] = useState<{ orderId: string; awb: string; found: boolean } | null>(null);
   const [items, setItems] = useState<Item[]>([]);
-  const [manual, setManual] = useState({ productId: "", channelId: "", quantity: "1" });
+  const [manual, setManual] = useState({ productId: "", channelId: "", quantity: "1", remark: "" });
   const [returnAwb, setReturnAwb] = useState("");
   const [kind, setKind] = useState("");
   const [error, setError] = useState("");
@@ -607,7 +607,7 @@ export function ReturnsPage() {
     setItems([]);
     setReturnAwb("");
     setKind("");
-    setManual({ productId: "", channelId: "", quantity: "1" });
+    setManual({ productId: "", channelId: "", quantity: "1", remark: "" });
     codeRef.current?.focus();
   }
 
@@ -640,7 +640,7 @@ export function ReturnsPage() {
       orderId: order.orderId,
       awb: returnAwb.trim() || order.awb,
       kind,
-      items: chosen.map(({ productId, channelId, quantity }) => ({ productId, channelId, quantity })),
+      items: chosen.map(({ productId, channelId, quantity, remark }) => ({ productId, channelId, quantity, remark })),
     });
     setBusy(false);
     if (result.error) return setError(result.error);
@@ -685,12 +685,14 @@ export function ReturnsPage() {
             {order.found ? (
               <div className="table-scroll">
                 <table className="listing-table">
-                  <thead><tr><th>Returned?</th><th>Product</th><th>Sold</th><th>Return qty</th></tr></thead>
+                  <thead><tr><th>Returned?</th><th>Product</th><th>Remark</th><th>Sold</th><th>Return qty</th></tr></thead>
                   <tbody>
                     {items.map((item) => (
                       <tr key={item.productId}>
                         <td><input type="checkbox" aria-label={`Return ${item.name}`} checked={item.on} onChange={(e) => update(item.productId, { on: e.target.checked })} /></td>
-                        <td>{item.name}</td><td>{item.sold}</td>
+                        <td>{item.name}</td>
+                        <td><input maxLength={200} aria-label={`Remark for ${item.name}`} placeholder="Remark" value={item.remark ?? ""} onChange={(e) => update(item.productId, { remark: e.target.value })} /></td>
+                        <td>{item.sold}</td>
                         <td><input type="number" min="1" max={item.sold} aria-label="Return quantity" value={item.quantity} onChange={(e) => update(item.productId, { quantity: Number(e.target.value) })} /></td>
                       </tr>
                     ))}
@@ -705,6 +707,7 @@ export function ReturnsPage() {
                     {products.data?.products.map((p) => <option key={p.id} value={p.id}>{label(p)}</option>)}
                   </SearchSelect>
                 </label>
+                <label className="fld"><span>Remark</span><input maxLength={200} value={manual.remark} onChange={(e) => setManual({ ...manual, remark: e.target.value })} /></label>
                 <label className="fld"><span>Channel</span>
                   <SearchSelect value={manual.channelId} onChange={(e) => setManual({ ...manual, channelId: e.target.value })}>
                     <option value="">Choose…</option>
@@ -715,14 +718,15 @@ export function ReturnsPage() {
               </div>
             )}
             <div className="returns-form">
-              <label className="fld"><span>Return type (press 1 to 4)</span>
+              <label className="fld"><span>Return type (press 1 to 5)</span>
                 <SearchSelect ref={kindRef} value={kind} onChange={(e) => setKind(e.target.value)}
                   onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void save(); } }}>
                   <option value="">Choose type…</option>
                   <option value="rto">1. RTO</option>
-                  <option value="refund">2. Refund</option>
-                  <option value="exchange">3. Exchange</option>
-                  <option value="cancelled">4. Cancel</option>
+                  <option value="creturn">2. C Return</option>
+                  <option value="refund">3. Refund</option>
+                  <option value="exchange">4. Exchange</option>
+                  <option value="cancelled">5. Cancel</option>
                 </SearchSelect>
               </label>
               <label className="fld"><span>Return AWB, if different</span><input maxLength={80} value={returnAwb} onChange={(e) => setReturnAwb(e.target.value)} /></label>
@@ -744,11 +748,11 @@ export function ReturnsPage() {
         </div>
         <div className="table-scroll">
           <table className="listing-table">
-            <thead><tr><th>AWB</th><th>Order ID</th><th>Product</th><th>Channel</th><th>Qty</th><th>Type</th><th>Time</th><th /></tr></thead>
+            <thead><tr><th>AWB</th><th>Order ID</th><th>Product</th><th>Remark</th><th>Channel</th><th>Qty</th><th>Type</th><th>Time</th><th /></tr></thead>
             <tbody>
               {rows.slice(0, 100).map((r) => (
                 <tr key={r.id}>
-                  <td>{r.rmpNumber || "–"}</td><td>{r.orderId}</td><td>{full(r.product, r.variant)}</td><td>{tag(r.channel)}</td><td>{r.quantity}</td>
+                  <td>{r.rmpNumber || "–"}</td><td>{r.orderId}</td><td>{full(r.product, r.variant)}</td><td>{r.remark || "–"}</td><td>{tag(r.channel)}</td><td>{r.quantity}</td>
                   <td>{KIND[r.kind] ?? r.kind}</td><td>{when(r.createdAt)}</td>
                   <td><button className="button button-secondary" type="button" onClick={() => void remove(r)}>Delete</button></td>
                 </tr>
@@ -1012,7 +1016,7 @@ export function ActivityPanel({ area }: { area: "stock" | "all" }) {
   );
 }
 
-type Found = { product: string; sku: string; store: string; channel: string; orderId: string; awb: string; kind: string; note: string; quantity: number; at: string };
+type Found = { product: string; sku: string; store: string; channel: string; orderId: string; awb: string; kind: string; remark?: string; note: string; quantity: number; at: string };
 type Results = {
   products: { product: string; sku: string; onHand: number; sold: number; returned: number; net: number }[];
   sales: Found[];
@@ -1040,7 +1044,7 @@ export function SearchPage() {
         <>
           <Table title="Products" heads={["Product", "SKU", "In stock", "Sold", "Returned", "Net sales"]} rows={data.products.map((p) => [p.product, p.sku, p.onHand, p.sold, p.returned, p.net])} />
           <Table title="Sales" heads={["Product", "SKU", "Order ID", "AWB", "Channel", "Qty", "Store", "Date and time"]} rows={data.sales.map((r) => [r.product, r.sku, r.orderId, r.awb, r.channel, r.quantity, r.store, exact(r.at)])} />
-          <Table title="Returns" heads={["Product", "SKU", "Order ID", "AWB", "Type", "Channel", "Qty", "Store", "Date and time"]} rows={data.returns.map((r) => [r.product, r.sku, r.orderId, r.awb, KIND[r.kind] ?? r.kind, r.channel, r.quantity, r.store, exact(r.at)])} />
+          <Table title="Returns" heads={["Product", "SKU", "Order ID", "AWB", "Type", "Remark", "Channel", "Qty", "Store", "Date and time"]} rows={data.returns.map((r) => [r.product, r.sku, r.orderId, r.awb, KIND[r.kind] ?? r.kind, r.remark ?? "", r.channel, r.quantity, r.store, exact(r.at)])} />
           <Table title="Stock entries" heads={["Product", "SKU", "Qty", "Note", "Date and time"]} rows={data.stock.map((r) => [r.product, r.sku, r.quantity, r.note, exact(r.at)])} />
           <Table title="History (includes deleted)" heads={["Date and time", "What", "Action", "Details"]} rows={data.activity.map((a) => [exact(a.at), a.area, a.action, a.details])} />
         </>

@@ -6,6 +6,8 @@ import { ChannelsPage, HistoryPage, Overview, ProductsPage, ProfilePage, type Pr
 
 import { BackupPage } from "./backup-page";
 
+import { applyDisplay, DisplaySettings } from "./display-settings";
+
 type View = "backup" | "search" | "activity" | "profile" | "overview" | "history" | "sales" | "products" | "stock" | "returns" | "channels";
 
 type IconName =
@@ -175,6 +177,7 @@ export default function Dashboard() {
   const [menu, setMenu] = useState(false);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loadError, setLoadError] = useState("");
+  useEffect(() => applyDisplay(), []);
   useEffect(() => {
     fetch("/api/me", { cache: "no-store" })
       .then(async (response) => {
@@ -184,6 +187,26 @@ export default function Dashboard() {
       })
       .catch(() => setLoadError("Network problem. Reload the page."));
   }, []);
+  // Once a month, also save that month's backup into this PC's Downloads folder.
+  const ready = Boolean(profile);
+  useEffect(() => {
+    if (!ready) return;
+    const month = (date: Date) => date.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }).slice(0, 7);
+    const current = month(new Date());
+    fetch("/api/backups", { cache: "no-store" })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data: { backups: { id: number; kind: string; at: string }[] } | null) => {
+        const backup = data?.backups.find((b) => b.kind === "monthly" && month(new Date(b.at)) === current);
+        if (!backup || localStorage.getItem("shelf-backup-month") === current) return;
+        const link = document.createElement("a");
+        link.href = "/api/backups?id=" + backup.id;
+        link.download = "";
+        link.click();
+        localStorage.setItem("shelf-backup-month", current);
+      })
+      .catch(console.error);
+  }, [ready]);
+
   const name = profile?.name || "there";
   const meta = view === "overview" ? { ...META.overview, title: `Welcome back, ${name}` } : META[view];
   // On phones the menu closes after choosing a page.
@@ -229,7 +252,12 @@ export default function Dashboard() {
             <p>{meta.description}</p>
           </div>
         </header>
-        {view === "profile" && <ProfilePage profile={profile} onSaved={setProfile} />}
+        {view === "profile" && (
+          <>
+            <ProfilePage profile={profile} onSaved={setProfile} />
+            <DisplaySettings />
+          </>
+        )}
         {view === "overview" && <Overview />}
         {view === "history" && <HistoryPage />}
         {view === "search" && <SearchPage />}
@@ -243,4 +271,4 @@ export default function Dashboard() {
       </main>
     </div>
   );
-}
+} 

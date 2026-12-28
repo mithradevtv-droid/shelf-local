@@ -64,6 +64,7 @@ export const productReturns = pgTable(
     channelId: integer("channel_id").notNull().references(() => channels.id, { onDelete: "restrict" }),
     quantity: integer("quantity").notNull(),
     kind: varchar("kind", { length: 16 }).notNull(),
+    remark: varchar("remark", { length: 200 }).notNull().default(""),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex("returns_order_product_unique").on(t.storeId, t.orderId, t.productId), index("returns_created_idx").on(t.createdAt)],
@@ -81,4 +82,4 @@ export const stores = pgTable("stores", {
   name: varchar("name", { length: 120 }).notNull(),
   logo: text("logo").notNull().default(""),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-}, (t) => [uniqueIndex("stores_owner_name_unique").on(t.ownerId, t.name)]);
+}, (t) => [uniqueIndex("stores_owner_name_unique").on(t.ownerId, t.name)]); 

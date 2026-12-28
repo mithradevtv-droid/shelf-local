@@ -24,9 +24,9 @@ export async function GET(request: Request) {
       rows(sql`select s.id, st.name as store, ${product} as product, p.sku, c.name as channel, s.order_id as "orderId", s.awb, s.quantity, to_json(s.created_at) #>> '{}' as at
         from sales s join products p on p.id = s.product_id join channels c on c.id = s.channel_id join stores st on st.id = s.store_id
         where ${match(sql`p.name`, sql`p.variant`, sql`p.sku`, sql`c.name`, sql`s.order_id`, sql`s.awb`, sql`st.name`)} order by s.created_at desc limit 200`),
-      rows(sql`select r.id, st.name as store, ${product} as product, p.sku, c.name as channel, r.order_id as "orderId", r.rmp_number as awb, r.kind, r.quantity, to_json(r.created_at) #>> '{}' as at
+      rows(sql`select r.id, st.name as store, ${product} as product, p.sku, c.name as channel, r.order_id as "orderId", r.rmp_number as awb, r.kind, r.remark, r.quantity, to_json(r.created_at) #>> '{}' as at
         from product_returns r join products p on p.id = r.product_id join channels c on c.id = r.channel_id join stores st on st.id = r.store_id
-        where ${match(sql`p.name`, sql`p.variant`, sql`p.sku`, sql`c.name`, sql`r.order_id`, sql`r.rmp_number`, sql`r.kind`, sql`st.name`)} order by r.created_at desc limit 200`),
+        where ${match(sql`p.name`, sql`p.variant`, sql`p.sku`, sql`c.name`, sql`r.order_id`, sql`r.rmp_number`, sql`r.kind`, sql`r.remark`, sql`st.name`)} order by r.created_at desc limit 200`),
       rows(sql`select e.id, ${product} as product, p.sku, e.quantity, e.note, to_json(e.created_at) #>> '{}' as at
         from stock_entries e join products p on p.id = e.product_id
         where ${match(sql`p.name`, sql`p.variant`, sql`p.sku`, sql`e.note`)} order by e.created_at desc limit 200`),

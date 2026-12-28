@@ -63,6 +63,7 @@ CREATE TABLE IF NOT EXISTS product_returns (
   kind varchar(16) NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now()
 );
+ALTER TABLE product_returns ADD COLUMN IF NOT EXISTS remark varchar(200) NOT NULL DEFAULT '';
 CREATE UNIQUE INDEX IF NOT EXISTS returns_order_product_unique ON product_returns (store_id, order_id, product_id);
 CREATE INDEX IF NOT EXISTS returns_created_idx ON product_returns (created_at);
 
@@ -82,7 +83,7 @@ CREATE OR REPLACE FUNCTION describe_row(tbl text, j jsonb) RETURNS text LANGUAGE
     WHEN 'products' THEN concat_ws(' · ', j->>'name', nullif(j->>'variant', ''), nullif(j->>'sku', ''))
     WHEN 'stock_entries' THEN concat_ws(', ', (SELECT concat_ws(' · ', name, nullif(variant, ''), nullif(sku, '')) FROM products WHERE id = (j->>'product_id')::int), 'quantity ' || (j->>'quantity'), nullif(j->>'note', ''))
     WHEN 'sales' THEN concat_ws(', ', (SELECT concat_ws(' · ', name, nullif(variant, ''), nullif(sku, '')) FROM products WHERE id = (j->>'product_id')::int), 'quantity ' || (j->>'quantity'), 'order ' || (j->>'order_id'), 'AWB ' || nullif(j->>'awb', ''), (SELECT name FROM channels WHERE id = (j->>'channel_id')::int))
-    WHEN 'product_returns' THEN concat_ws(', ', (SELECT concat_ws(' · ', name, nullif(variant, ''), nullif(sku, '')) FROM products WHERE id = (j->>'product_id')::int), 'quantity ' || (j->>'quantity'), 'order ' || (j->>'order_id'), 'AWB ' || nullif(j->>'rmp_number', ''), j->>'kind', (SELECT name FROM channels WHERE id = (j->>'channel_id')::int))
+    WHEN 'product_returns' THEN concat_ws(', ', (SELECT concat_ws(' · ', name, nullif(variant, ''), nullif(sku, '')) FROM products WHERE id = (j->>'product_id')::int), 'quantity ' || (j->>'quantity'), 'order ' || (j->>'order_id'), 'AWB ' || nullif(j->>'rmp_number', ''), j->>'kind', nullif(j->>'remark', ''), (SELECT name FROM channels WHERE id = (j->>'channel_id')::int))
     WHEN 'profiles' THEN concat_ws(', ', j->>'name', nullif(j->>'phone', ''))
     ELSE j->>'name'
   END
